@@ -1,0 +1,20 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+
+[project]
+name = "requests_makers"
+version = "0.2.0"
+description = "description"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+  'aiohttp',
+  'pydantic',
+]
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/requests_makers"]
