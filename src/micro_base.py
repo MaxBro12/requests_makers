@@ -1,23 +1,21 @@
-from core.redis_client import RedisClient
-
-from .asyncio_base import HttpMakerAsyncBase, JsonLike
+from .base import HttpMakerAsyncBase
 from .exceptions import MicroServiceUrlUnknown
-from .response import ResponseData, Method
+from .response import ResponseData
+from .spec_types import Method, JsonLike, JsonValue, RHeaders, RParams, RedisClient
 
 
 class HttpMakerAsyncMicroBase(HttpMakerAsyncBase):
     """
     Базовый класс для асинхронных микрсервисных HttpMaker
     """
-
     _redis_prefix: str | None
     _redis_client: RedisClient | None
 
     def __init__(
         self,
         base_url: str = '',
-        base_headers: None | dict = None,
-        base_params: None | dict = None,
+        base_headers: RHeaders | None = None,
+        base_params: RParams | None = None,
         timeout_in_sec: int = 10,
         redis_prefix: str | None = None,
         redis_client: RedisClient | None = None,
@@ -41,7 +39,7 @@ class HttpMakerAsyncMicroBase(HttpMakerAsyncBase):
         return: Полный путь."""
         return f"{self._base_url}/{path.lstrip('/')}"
 
-    async def _cache(self, key: str, redis: RedisClient | None) -> dict | None:
+    async def _cache(self, key: str, redis: RedisClient | None) -> JsonValue:
         """
         Возвращает кэш от редиса при наличии клиента redis (тут или через __init__)
         """

@@ -13,8 +13,14 @@ dependencies = [
   'aiohttp',
   'pydantic',
 ]
-license = "GPL-3.0-or-later"
-license-files = ["LICENSE"]
+[project.optional-dependencies]
+tests = [
+    "pytest",
+    "pytest-asyncio",
+    "httpx",
+]
+#license = ["GPL-3.0-or-later"]
+#license-files = ["LICENSE"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/requests_makers"]

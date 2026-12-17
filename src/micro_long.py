@@ -4,12 +4,12 @@ import logging
 import aiohttp
 
 from core.redis_client import RedisClient
-from core.requests_makers.asyncio_base import JsonLike
 
-from .asyncio_base import JsonLike
-from .asyncio_micro_base import HttpMakerAsyncMicroBase
-from .asyncio_session import HttpMakerSessionControl
-from .response import ResponseData, Method
+from .micro_base import HttpMakerAsyncMicroBase
+from .session import HttpMakerSessionControl
+from .response import ResponseData
+from .spec_types import Method, JsonLike, RHeaders, RParams
+
 
 
 logger = logging.getLogger(__name__)
@@ -37,8 +37,8 @@ class HttpMakerMicroAsyncLong(HttpMakerAsyncMicroBase, HttpMakerSessionControl):
     def __init__(
         self,
         base_url: str,
-        base_headers: None | dict = None,
-        base_params: None | dict = None,
+        base_headers: RHeaders | None = None,
+        base_params: RParams | None = None,
         timeout_in_sec: int = 10,
         redis_prefix: str | None = None,
         redis_client: RedisClient | None = None,

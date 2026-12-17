@@ -1,9 +1,10 @@
+from __future__ import annotations
 from collections.abc import Sequence, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from multidict import CIMultiDictProxy
 from time import time
-from .spec_types import JsonLike
+from .spec_types import JsonValue, ResponseModelNoRes, ResponseModelsNoRes
 from .exceptions import ResponseStatusError, ResponseValueTypeError
 
 
@@ -27,7 +28,7 @@ class ResponseData:
     url: str
     status: int
     headers: CIMultiDictProxy[str]
-    json: JsonLike
+    json: JsonValue
     time: float = time()
 
     @property
@@ -47,7 +48,7 @@ class ResponseData:
         if self.status not in {200,204, *not_trigger_codes}:
             raise ResponseStatusError(self.status, self.headers, self.json)
 
-    def __getitem__(self, key: str | int) -> JsonLike:
+    def __getitem__(self, key: str | int) -> JsonValue:
         if isinstance(self.json, Mapping) or (isinstance(self.json, Sequence) and type(key) is int):
             return self.json[key]
         raise ResponseValueTypeError(key, type(self.json))
@@ -56,5 +57,8 @@ class ResponseData:
         return f'Response {self.url} > {self.status}'
 
     def __repr__(self) -> str:
-        return f'Response(url={self.url}, status={self.status}, headers={self.headers}, json={self.json}, time={self.time})'
+        return f'ResponseData(url={self.url}, status={self.status}, headers={self.headers}, json={self.json}, time={self.time})'
 
+
+type ResponseModel = ResponseModelNoRes | ResponseData | tuple[ResponseModel]
+type ResponseModels = ResponseModelsNoRes | Mapping[int, type[ResponseModel]]

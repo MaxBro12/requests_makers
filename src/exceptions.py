@@ -12,7 +12,7 @@ class OutOfTries(RequestsMakersException):
         super().__init__(f'Out of tries to connect to {url}')
 
 
-class RequestMethodNotFoundException(RequestsMakersException):
+class RequestMethodNotFound(RequestsMakersException):
     def __init__(self, method: str):
         super().__init__(f'Request method not found: {method}')
 

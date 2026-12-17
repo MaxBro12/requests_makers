@@ -1,15 +1,15 @@
 from __future__ import annotations
-from collections.abc import Sequence, Mapping
-from typing import Any, ClassVar, Protocol, Literal
-from uuid import UUID
-from enum import Enum
-from decimal import Decimal
-from datetime import datetime, date
+from collections.abc import Sequence, Mapping, Iterator
+from typing import Any, ClassVar, Protocol, Literal, runtime_checkable
 from pydantic import BaseModel
 
 
 class DataclassInstance(Protocol):
     __dataclass_fields__: ClassVar[dict[str, Any]]
+
+
+class RedisClient(Protocol):
+    async def get_json(self, key: str, spec_app_prefix: str) -> JsonValue: ...
 
 
 # Полезные типы
@@ -18,15 +18,24 @@ type ParamsPrimitive = str | int | float | bool | None
 type RParams = Mapping[str, ParamsPrimitive]
 
 # Json подобные объекты
-type JsonPrimitive = str | int | float | bool | None
-type JsonExtended = datetime | date | UUID | Decimal | Enum
-type JsonBase = Mapping[str, JsonPrimitive | JsonPrimitive | JsonBase] | Sequence[JsonPrimitive | JsonPrimitive | JsonBase]
-type JsonBaseS = Mapping[str, JsonPrimitive | JsonPrimitive | JsonBase]
-type JsonLike = JsonPrimitive | JsonExtended | type | DataclassInstance | BaseModel | Mapping[str, JsonLike] | Sequence[JsonLike]
+class DictConvertible(Protocol):
+    def __iter__(self) -> Iterator[tuple[str, Any]]: ...
 
-# Модели для преобразования
-type ResponseModel = type | DataclassInstance | BaseModel
-type ResponseModels = dict[int, ResponseModel] | None
+@runtime_checkable
+class DictSerializable(Protocol):
+    def to_dict(self) -> dict[str, Any]: ...
+
+type JsonPrimitive = str | int | float | bool | None
+type JsonValue = Mapping[str, JsonValue] | Sequence[JsonValue] | JsonPrimitive
+type JsonLike = JsonValue | DataclassInstance | BaseModel | Mapping[str, JsonLike] | Sequence[JsonLike]
+#type JsonExtended = datetime | date | UUID | Decimal | Enum
+#type JsonBase = Mapping[str, JsonPrimitive | JsonPrimitive | JsonBase] | Sequence[JsonPrimitive | JsonPrimitive | JsonBase]
+#type JsonBaseS = Mapping[str, JsonPrimitive | JsonPrimitive | JsonBase]
+#type JsonBaseC = JsonPrimitive | JsonExtended | Mapping[str, JsonBaseC] | Sequence[JsonBaseC]
+
+# Модели для преобразования без ResponseData
+type ResponseModelNoRes = DataclassInstance | BaseModel #\ type
+type ResponseModelsNoRes = Mapping[int, type[ResponseModelNoRes]] | None
 
 
 Method = Literal['GET', 'POST', 'PUT', 'DELETE', 'HEAD', 'PATCH', 'OPTIONS']
