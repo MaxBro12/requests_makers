@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from multidict import CIMultiDictProxy
 from time import time
+from typing import Any
 from .spec_types import JsonValue, ResponseModelNoRes, ResponseModelsNoRes
 from .exceptions import ResponseStatusError, ResponseValueTypeError
 
@@ -60,5 +61,5 @@ class ResponseData:
         return f'ResponseData(url={self.url}, status={self.status}, headers={self.headers}, json={self.json}, time={self.time})'
 
 
-type ResponseModel = ResponseModelNoRes | ResponseData | tuple[ResponseModel]
-type ResponseModels = ResponseModelsNoRes | Mapping[int, type[ResponseModel]]
+type ResponseModel = ResponseModelNoRes | ResponseData | Sequence[ResponseModel]
+type ResponseModels = Mapping[int, Any] | Sequence[Any] | Any #ResponseModelsNoRes | Mapping[int, type[ResponseModel]] | Sequence[type[ResponseModel]]

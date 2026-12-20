@@ -1,24 +1,31 @@
 import asyncio
-from collections.abc import Coroutine, Sequence
-from dataclasses import asdict, is_dataclass
 import logging
-from typing import Callable, Any, Mapping, Sequence
 import json
+from collections.abc import Coroutine
+from enum import Enum
+from typing import Callable, Any
 
 import aiohttp
-from pydantic import BaseModel
 
-from .serialyzers import serialyze
+from .serialyzers import Serialyzer
 from .response import ResponseData, ResponseModel, ResponseModels
 from .spec_types import Method, JsonLike, JsonValue, RHeaders, RParams
-from .exceptions import (
-    RequestMethodNotFound,
-    UnsupportedObject,
-    ResponseValidationError, ResponseKeyError
-)
+from .exceptions import RequestMethodNotFound, ResponseKeyError
 
 
 logger = logging.getLogger(__name__)
+
+
+class NoModelStrategy(Enum):
+    """
+    Что делать если статуса ответа нет в моделях?
+    - RAISE - (по умолчанию) Вызвать исключение ResponseKeyError
+    - RESPONSE - вернуть ResponseData
+    - NONE - Вернуть None
+    """
+    RESPONSE = "response"
+    NONE = "none"
+    RAISE = "raise"
 
 
 class HttpMakerAsyncBase:
@@ -29,6 +36,7 @@ class HttpMakerAsyncBase:
     _headers: RHeaders
     _params: RParams
     _timeout: int
+    _response_validation_strategy: NoModelStrategy
 
     def __init__(
         self,
@@ -36,6 +44,7 @@ class HttpMakerAsyncBase:
         base_headers: RHeaders | None = None,
         base_params: RParams | None = None,
         timeout_in_sec: int = 10,
+        response_validation_strategy: NoModelStrategy = NoModelStrategy.RAISE
     ):
         """
         Инициализация базового класса:
@@ -48,6 +57,7 @@ class HttpMakerAsyncBase:
         self._headers = base_headers or {}
         self._params = base_params or {}
         self._timeout = timeout_in_sec
+        self._response_validation_strategy = response_validation_strategy
 
     def _full_path(self, path: str) -> str:
         """
@@ -61,6 +71,9 @@ class HttpMakerAsyncBase:
     async def _get_response_data(
         response: aiohttp.ClientResponse,
     ) -> ResponseData:
+        """Преобразует ответ aiohttp.ClientResponse в ResponseData.\
+        Если не удалось преобразовать тип в json подобный ответ \
+        поле ResponseData.json={'data': response.text()}"""
         text = await response.text()
         if not text.strip():
             data = {}
@@ -102,29 +115,27 @@ class HttpMakerAsyncBase:
     @classmethod
     def _model_to_json(cls, model: JsonLike) -> JsonValue | None:
         """Конвертирует словарь, модель датакласса или pydantic в json"""
-        if model is None or isinstance(model, (str | int | float | bool | None)):
-            return model
-        elif is_dataclass(model):
-            return asdict(model)
-        elif isinstance(model, BaseModel):
-            return model.model_dump()
-        elif isinstance(model, Sequence):
-            return [cls._model_to_json(m) for m in model]
-        elif isinstance(model, Mapping):
-            return {k: cls._model_to_json(v) for k,v in model.items()}
-        raise UnsupportedObject(model)
+        return Serialyzer.from_(model)
 
-    @staticmethod
-    def _json_to_model(response: ResponseData, response_models: ResponseModels) -> ResponseModel | None:
+    def _json_to_model(
+        self, response: ResponseData, response_models: ResponseModels,
+        strategy: NoModelStrategy | None = None
+    ) -> ResponseModel | JsonValue:
+        """Преобразует ответ ResponseData в модели переданные в response_models, \
+        совмещая статус ответа с указанной моделью Pydantic или Dataclass"""
         if response_models and response_models[response.status] not in (ResponseData, None):
             try:
-                if isinstance(response_models[response.status], Sequence):
-                    return tuple([serialyze(response_models[response.status], i) for i in response.json])
-                return serialyze(response_models[response.status], response.json)
-            except (ValueError, TypeError):
-                raise ResponseValidationError(response.status, response_models[response.status])
+                return Serialyzer.to(response_models[response.status], response.json)
+            #except (ValueError, TypeError):
+            #    raise ResponseValidationError(response.status, response_models[response.status])
             except KeyError:
-                raise ResponseKeyError(response.url, response.status)
+                match strategy or self._response_validation_strategy:
+                    case NoModelStrategy.RAISE:
+                        raise ResponseKeyError(response.url, response.status)
+                    case NoModelStrategy.RESPONSE:
+                        return response
+                    case NoModelStrategy.NONE:
+                        return None
         return response
 
     @staticmethod

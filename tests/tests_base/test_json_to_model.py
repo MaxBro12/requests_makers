@@ -1,3 +1,4 @@
+from typing import Any
 import pytest
 from src.base import HttpMakerAsyncBase
 from src.response import ResponseData
@@ -13,6 +14,20 @@ def test_response():
     ans = b._json_to_model(json_to_model_abc, {200: ResponseData})
     assert type(ans) is ResponseData
     assert ans is json_to_model_abc
+
+
+# ======== Примитивы ===========
+def test_inner_dict():
+    ans = b._json_to_model(json_to_model_inner, {200: dict[str, Any]})
+    assert type(ans) is dict
+    assert ans is json_to_model_inner.json
+
+
+def test_sequance():
+    ans = b._json_to_model(json_to_models_abc, {200: tuple[dict[str, Any], ...]})
+    assert type(ans) is tuple
+    for i, a in zip(json_to_models_abc.json, ans):
+        assert i == a
 
 
 # ======== Dataclasses =========
@@ -33,7 +48,7 @@ def test_dataclass_inner():
 
 
 def test_dataclass_sequance():
-    ans = b._json_to_model(json_to_models_abc, {200: tuple[DataFrozenSlots]})
+    ans = b._json_to_model(json_to_models_abc, {200: tuple[DataFrozenSlots, ...]})
     assert type(ans) is tuple
     assert len(ans) == 3
     assert type(ans[0]) is DataFrozenSlots

@@ -1,9 +1,8 @@
-from typing import Any, Mapping, get_type_hints, get_origin, get_args
+from typing import Any, get_type_hints, get_origin, get_args
 from dataclasses import fields, is_dataclass
-from typing_extensions import Sequence
 
 from src.spec_types import JsonValue
-from .base import ABCSerialyzer, SerialyzerException, FieldNotExists
+from .abctract import ABCSerialyzer, SerialyzerException, FieldNotExists
 
 
 

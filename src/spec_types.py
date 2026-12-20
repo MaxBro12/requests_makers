@@ -1,6 +1,7 @@
 from __future__ import annotations
 from collections.abc import Sequence, Mapping, Iterator
 from typing import Any, ClassVar, Protocol, Literal, runtime_checkable
+from types import GenericAlias
 from pydantic import BaseModel
 
 
@@ -34,8 +35,8 @@ type JsonLike = JsonValue | DataclassInstance | BaseModel | Mapping[str, JsonLik
 #type JsonBaseC = JsonPrimitive | JsonExtended | Mapping[str, JsonBaseC] | Sequence[JsonBaseC]
 
 # Модели для преобразования без ResponseData
-type ResponseModelNoRes = DataclassInstance | BaseModel #\ type
-type ResponseModelsNoRes = Mapping[int, type[ResponseModelNoRes]] | None
+type ResponseModelNoRes = DataclassInstance | BaseModel | GenericAlias #\ type
+type ResponseModelsNoRes = Mapping[int, type[ResponseModelNoRes]] | Sequence[type[ResponseModelNoRes]] | JsonValue
 
 
 Method = Literal['GET', 'POST', 'PUT', 'DELETE', 'HEAD', 'PATCH', 'OPTIONS']

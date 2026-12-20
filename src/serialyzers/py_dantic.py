@@ -1,10 +1,10 @@
 from typing import Any
 
 from src.spec_types import JsonValue
-from .base import ABCSerialyzer
+from .abctract import ABCSerialyzer
 
 
 class PydanticSerialyzer(ABCSerialyzer):
     @classmethod
     def _to(cls, expected: type, data: JsonValue | None) -> Any:
-        return expected(**data)
+        return expected.model_validate(data)
