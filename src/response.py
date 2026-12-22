@@ -62,4 +62,4 @@ class ResponseData:
 
 
 type ResponseModel = ResponseModelNoRes | ResponseData | Sequence[ResponseModel]
-type ResponseModels = Mapping[int, Any] | Sequence[Any] | Any #ResponseModelsNoRes | Mapping[int, type[ResponseModel]] | Sequence[type[ResponseModel]]
+type ResponseModels = Mapping[int, Any] #| Sequence[Any] | Any #ResponseModelsNoRes | Mapping[int, type[ResponseModel]] | Sequence[type[ResponseModel]]

@@ -2,30 +2,21 @@ import asyncio
 import logging
 import json
 from collections.abc import Coroutine
-from enum import Enum
-from typing import Callable, Any
+from typing import Callable, Any, Mapping
 
 import aiohttp
 
 from .serialyzers import Serialyzer
 from .response import ResponseData, ResponseModel, ResponseModels
-from .spec_types import Method, JsonLike, JsonValue, RHeaders, RParams
+from .spec_types import (
+    Method, JsonLike, JsonValue,
+    RHeaders, RParams, NoModelStrategy
+)
 from .exceptions import RequestMethodNotFound, ResponseKeyError
 
 
 logger = logging.getLogger(__name__)
 
-
-class NoModelStrategy(Enum):
-    """
-    Что делать если статуса ответа нет в моделях?
-    - RAISE - (по умолчанию) Вызвать исключение ResponseKeyError
-    - RESPONSE - вернуть ResponseData
-    - NONE - Вернуть None
-    """
-    RESPONSE = "response"
-    NONE = "none"
-    RAISE = "raise"
 
 
 class HttpMakerAsyncBase:
@@ -36,6 +27,7 @@ class HttpMakerAsyncBase:
     _headers: RHeaders
     _params: RParams
     _timeout: int
+    _models: ResponseModels
     _response_validation_strategy: NoModelStrategy
 
     def __init__(
@@ -44,6 +36,7 @@ class HttpMakerAsyncBase:
         base_headers: RHeaders | None = None,
         base_params: RParams | None = None,
         timeout_in_sec: int = 10,
+        base_response_models: ResponseModels | None = None,
         response_validation_strategy: NoModelStrategy = NoModelStrategy.RAISE
     ):
         """
@@ -57,7 +50,23 @@ class HttpMakerAsyncBase:
         self._headers = base_headers or {}
         self._params = base_params or {}
         self._timeout = timeout_in_sec
+        self._models = base_response_models or {}
         self._response_validation_strategy = response_validation_strategy
+
+    @staticmethod
+    def _response_from_cache(
+        data: JsonValue, url: str | None = None,
+        status: int | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> ResponseData:
+        """Получает кэш в формате json и переносит в ResponseData. \
+        Замените в наследуемом классе если ваш кэш работает по другому"""
+        return ResponseData(
+            url=url or 'cached',
+            status=status or 200,
+            headers=headers or {'__cached__': 'true'},
+            json=data
+        )
 
     def _full_path(self, path: str) -> str:
         """
@@ -68,7 +77,7 @@ class HttpMakerAsyncBase:
         return self._base_url if path == '' else f'{self._base_url}/{path.lstrip('/')}'
 
     @staticmethod
-    async def _get_response_data(
+    async def _get_simple_response(
         response: aiohttp.ClientResponse,
     ) -> ResponseData:
         """Преобразует ответ aiohttp.ClientResponse в ResponseData.\
@@ -99,6 +108,10 @@ class HttpMakerAsyncBase:
         return self._prepare_params({**self._params, **adt_params}) if adt_params \
         else self._prepare_params(self._params)
 
+    def _full_models(self, adt_models: ResponseModels | None) -> ResponseModels | None:
+        """Совмещает модели ответа с базовыми"""
+        return {**self._models, **adt_models} if adt_models else self._models
+
     @staticmethod
     def _prepare_params(params: RParams) -> RParams:
         """Подготовка параметров к адекватной передачи в aiohttp"""
@@ -118,7 +131,7 @@ class HttpMakerAsyncBase:
         return Serialyzer.from_(model)
 
     def _json_to_model(
-        self, response: ResponseData, response_models: ResponseModels,
+        self, response: ResponseData, response_models: ResponseModels | None,
         strategy: NoModelStrategy | None = None
     ) -> ResponseModel | JsonValue:
         """Преобразует ответ ResponseData в модели переданные в response_models, \

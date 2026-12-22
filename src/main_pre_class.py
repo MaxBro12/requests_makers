@@ -1,15 +1,16 @@
 import logging
 from typing import Callable, Awaitable
-from dataclasses import dataclass
 
 import aiohttp
 
-from core.redis_client import RedisClient
-from pydantic import BaseModel
-
-from .asyncio_base import HttpMakerAsyncBase, JsonLike
-from .response import ResponseData, Method
+from .base import HttpMakerAsyncBase
+from .response import ResponseData, ResponseModels, ResponseModel
 from .exceptions import UnableToParse
+from .spec_types import (
+    RHeaders, RParams,
+    JsonLike, JsonValue,
+    NoModelStrategy, RedisClient, Method
+)
 
 
 class HttpMakerAsyncBaseMiddle(HttpMakerAsyncBase):
@@ -24,14 +25,23 @@ class HttpMakerAsyncBaseMiddle(HttpMakerAsyncBase):
     def __init__(
         self,
         base_url: str = '',
-        base_headers: None | dict = None,
-        base_params: None | dict = None,
+        base_headers: RHeaders | None = None,
+        base_params: RParams | None = None,
         tries_to_reconnect: int = 3,
         timeout_in_sec: int = 10,
+        response_validation_strategy: NoModelStrategy = NoModelStrategy.RAISE,
+        base_response_models: ResponseModels | None = None,
         parse_method: Callable[[aiohttp.ClientResponse], Awaitable[ResponseData]] | None = None,
         redis_prefix: str | None = None,
     ):
-        super().__init__(base_url, base_headers, base_params, timeout_in_sec)
+        super().__init__(
+            base_url=base_url,
+            base_headers=base_headers,
+            base_params=base_params,
+            timeout_in_sec=timeout_in_sec,
+            base_response_models=base_response_models,
+            response_validation_strategy=response_validation_strategy
+        )
 
         if parse_method is None: # Если не передан метод парсинга, используем простой метод
             parse_method = self._get_simple_response
@@ -40,20 +50,16 @@ class HttpMakerAsyncBaseMiddle(HttpMakerAsyncBase):
         self._redis_prefix = redis_prefix
         self._tries_to_reconnect = tries_to_reconnect
 
-    @staticmethod
-    async def redis_cache(redis: RedisClient, key: str, spec_app_prefix: str) -> dict | None:
+    async def _cache(self, key: str, redis: RedisClient | None) -> JsonValue:
         """
-        Получает данные из кэша Redis по ключу и префиксу приложения.
-
-        - redis: Клиент Redis.
-        - key: Ключ для поиска в кэше.
-        - spec_app_prefix: Префикс приложения.
-        return: Данные из кэша или None, если данные не найдены.
+        Возвращает кэш от редиса при наличии клиента redis (тут или через __init__)
         """
-        return await redis.get_json(
-            key=key,
-            spec_app_prefix=spec_app_prefix
-        )
+        if redis and self._redis_prefix:
+            return await redis.get_json(
+                key=key,
+                spec_app_prefix=self._redis_prefix,
+            )
+        return None
 
     @staticmethod
     async def _get_response_by_content_type(
@@ -90,7 +96,7 @@ class HttpMakerAsyncBaseMiddle(HttpMakerAsyncBase):
             return ResponseData(
                 url=str(response.url),
                 status=response.status,
-                headers=dict(response.headers),
+                headers=response.headers,
                 json=data,
             )
         except aiohttp.ContentTypeError as e:
@@ -109,14 +115,15 @@ class HttpMakerAsyncBaseMiddle(HttpMakerAsyncBase):
         method: Method = 'GET',
         data: dict | str | None = None,
         json: JsonLike = None,
-        params: dict | None = None,
-        headers: dict | None = None,
+        params: RParams | None = None,
+        headers: RHeaders | None = None,
         try_wait_if_error: bool = True,
-        not_use_cache: bool = False,
         redis: RedisClient | None = None,
         key: str | None = None,
         request_timeout: float | None = None,
-    ) -> ResponseData:
+        response_models: ResponseModels | None = None,
+        no_model_strategy: NoModelStrategy | None = None
+    ) -> ResponseData | JsonValue | ResponseModel:
         raise NotImplementedError("Наследуемый класс должен реализовать этот метод")
 
     async def get(
@@ -124,20 +131,21 @@ class HttpMakerAsyncBaseMiddle(HttpMakerAsyncBase):
         path: str = '',
         data: dict | str | None = None,
         json: JsonLike = None,
-        params: dict | None = None,
-        headers: dict | None = None,
+        params: RParams | None = None,
+        headers: RHeaders | None = None,
         try_wait_if_error: bool = True,
+        redis: RedisClient | None = None,
+        key: str | None = None,
         request_timeout: float | None = None,
-    ) -> ResponseData:
+        response_models: ResponseModels | None = None,
+        no_model_strategy: NoModelStrategy | None = None
+    ) -> ResponseData | JsonValue | ResponseModel:
         return await self._make(
-            path=path,
-            method='GET',
-            data=data,
-            json=json,
-            params=params,
-            headers=headers,
+            path=path, method='GET',
+            data=data, json=json, params=params, headers=headers,
             try_wait_if_error=try_wait_if_error,
-            request_timeout=request_timeout,
+            redis=redis, key=key, request_timeout=request_timeout,
+            response_models=response_models, no_model_strategy=no_model_strategy
         )
 
     async def post(
@@ -145,11 +153,15 @@ class HttpMakerAsyncBaseMiddle(HttpMakerAsyncBase):
         path: str = '',
         data: dict | str | None = None,
         json: JsonLike = None,
-        params: dict | None = None,
-        headers: dict | None = None,
+        params: RParams | None = None,
+        headers: RHeaders | None = None,
         try_wait_if_error: bool = True,
+        redis: RedisClient | None = None,
+        key: str | None = None,
         request_timeout: float | None = None,
-    ) -> ResponseData:
+        response_models: ResponseModels | None = None,
+        no_model_strategy: NoModelStrategy | None = None
+    ) -> ResponseData | JsonValue | ResponseModel:
         return await self._make(
             path=path,
             method='POST',
@@ -158,7 +170,11 @@ class HttpMakerAsyncBaseMiddle(HttpMakerAsyncBase):
             params=params,
             headers=headers,
             try_wait_if_error=try_wait_if_error,
+            redis=redis,
+            key=key,
             request_timeout=request_timeout,
+            response_models=response_models,
+            no_model_strategy=no_model_strategy
         )
 
     async def put(
@@ -166,11 +182,15 @@ class HttpMakerAsyncBaseMiddle(HttpMakerAsyncBase):
         path: str = '',
         data: dict | str | None = None,
         json: JsonLike = None,
-        params: dict | None = None,
-        headers: dict | None = None,
+        params: RParams | None = None,
+        headers: RHeaders | None = None,
         try_wait_if_error: bool = True,
+        redis: RedisClient | None = None,
+        key: str | None = None,
         request_timeout: float | None = None,
-    ) -> ResponseData:
+        response_models: ResponseModels | None = None,
+        no_model_strategy: NoModelStrategy | None = None
+    ) -> ResponseData | JsonValue | ResponseModel:
         return await self._make(
             path=path,
             method='PUT',
@@ -179,7 +199,11 @@ class HttpMakerAsyncBaseMiddle(HttpMakerAsyncBase):
             params=params,
             headers=headers,
             try_wait_if_error=try_wait_if_error,
+            redis=redis,
+            key=key,
             request_timeout=request_timeout,
+            response_models=response_models,
+            no_model_strategy=no_model_strategy
         )
 
     async def delete(
@@ -187,11 +211,15 @@ class HttpMakerAsyncBaseMiddle(HttpMakerAsyncBase):
         path: str = '',
         data: dict | str | None = None,
         json: JsonLike = None,
-        params: dict | None = None,
-        headers: dict | None = None,
+        params: RParams | None = None,
+        headers: RHeaders | None = None,
         try_wait_if_error: bool = True,
+        redis: RedisClient | None = None,
+        key: str | None = None,
         request_timeout: float | None = None,
-    ) -> ResponseData:
+        response_models: ResponseModels | None = None,
+        no_model_strategy: NoModelStrategy | None = None
+    ) -> ResponseData | JsonValue | ResponseModel:
         return await self._make(
             path=path,
             method='DELETE',
@@ -200,7 +228,11 @@ class HttpMakerAsyncBaseMiddle(HttpMakerAsyncBase):
             params=params,
             headers=headers,
             try_wait_if_error=try_wait_if_error,
+            redis=redis,
+            key=key,
             request_timeout=request_timeout,
+            response_models=response_models,
+            no_model_strategy=no_model_strategy
         )
 
     async def patch(
@@ -208,11 +240,15 @@ class HttpMakerAsyncBaseMiddle(HttpMakerAsyncBase):
         path: str = '',
         data: dict | str | None = None,
         json: JsonLike = None,
-        params: dict | None = None,
-        headers: dict | None = None,
+        params: RParams | None = None,
+        headers: RHeaders | None = None,
         try_wait_if_error: bool = True,
+        redis: RedisClient | None = None,
+        key: str | None = None,
         request_timeout: float | None = None,
-    ) -> ResponseData:
+        response_models: ResponseModels | None = None,
+        no_model_strategy: NoModelStrategy | None = None
+    ) -> ResponseData | JsonValue | ResponseModel:
         return await self._make(
             path=path,
             method='PATCH',
@@ -221,7 +257,11 @@ class HttpMakerAsyncBaseMiddle(HttpMakerAsyncBase):
             params=params,
             headers=headers,
             try_wait_if_error=try_wait_if_error,
+            redis=redis,
+            key=key,
             request_timeout=request_timeout,
+            response_models=response_models,
+            no_model_strategy=no_model_strategy
         )
 
     async def head(
@@ -229,11 +269,15 @@ class HttpMakerAsyncBaseMiddle(HttpMakerAsyncBase):
         path: str = '',
         data: dict | str | None = None,
         json: JsonLike = None,
-        params: dict | None = None,
-        headers: dict | None = None,
+        params: RParams | None = None,
+        headers: RHeaders | None = None,
         try_wait_if_error: bool = True,
+        redis: RedisClient | None = None,
+        key: str | None = None,
         request_timeout: float | None = None,
-    ) -> ResponseData:
+        response_models: ResponseModels | None = None,
+        no_model_strategy: NoModelStrategy | None = None
+    ) -> ResponseData | JsonValue | ResponseModel:
         return await self._make(
             path=path,
             method='HEAD',
@@ -242,7 +286,11 @@ class HttpMakerAsyncBaseMiddle(HttpMakerAsyncBase):
             params=params,
             headers=headers,
             try_wait_if_error=try_wait_if_error,
+            redis=redis,
+            key=key,
             request_timeout=request_timeout,
+            response_models=response_models,
+            no_model_strategy=no_model_strategy
         )
 
     async def options(
@@ -250,11 +298,15 @@ class HttpMakerAsyncBaseMiddle(HttpMakerAsyncBase):
         path: str = '',
         data: dict | str | None = None,
         json: JsonLike = None,
-        params: dict | None = None,
-        headers: dict | None = None,
+        params: RParams | None = None,
+        headers: RHeaders | None = None,
         try_wait_if_error: bool = True,
+        redis: RedisClient | None = None,
+        key: str | None = None,
         request_timeout: float | None = None,
-    ) -> ResponseData:
+        response_models: ResponseModels | None = None,
+        no_model_strategy: NoModelStrategy | None = None
+    ) -> ResponseData | JsonValue | ResponseModel:
         return await self._make(
             path=path,
             method='OPTIONS',
@@ -263,5 +315,9 @@ class HttpMakerAsyncBaseMiddle(HttpMakerAsyncBase):
             params=params,
             headers=headers,
             try_wait_if_error=try_wait_if_error,
+            redis=redis,
+            key=key,
             request_timeout=request_timeout,
+            response_models=response_models,
+            no_model_strategy=no_model_strategy
         )

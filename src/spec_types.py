@@ -1,8 +1,22 @@
 from __future__ import annotations
 from collections.abc import Sequence, Mapping, Iterator
+from enum import Enum
 from typing import Any, ClassVar, Protocol, Literal, runtime_checkable
 from types import GenericAlias
 from pydantic import BaseModel
+
+
+
+class NoModelStrategy(Enum):
+    """
+    Что делать если статуса ответа нет в моделях?
+    - RAISE - (по умолчанию) Вызвать исключение ResponseKeyError
+    - RESPONSE - вернуть ResponseData
+    - NONE - Вернуть None
+    """
+    RESPONSE = "response"
+    NONE = "none"
+    RAISE = "raise"
 
 
 class DataclassInstance(Protocol):
@@ -29,10 +43,6 @@ class DictSerializable(Protocol):
 type JsonPrimitive = str | int | float | bool | None
 type JsonValue = Mapping[str, JsonValue] | Sequence[JsonValue] | JsonPrimitive
 type JsonLike = JsonValue | DataclassInstance | BaseModel | Mapping[str, JsonLike] | Sequence[JsonLike]
-#type JsonExtended = datetime | date | UUID | Decimal | Enum
-#type JsonBase = Mapping[str, JsonPrimitive | JsonPrimitive | JsonBase] | Sequence[JsonPrimitive | JsonPrimitive | JsonBase]
-#type JsonBaseS = Mapping[str, JsonPrimitive | JsonPrimitive | JsonBase]
-#type JsonBaseC = JsonPrimitive | JsonExtended | Mapping[str, JsonBaseC] | Sequence[JsonBaseC]
 
 # Модели для преобразования без ResponseData
 type ResponseModelNoRes = DataclassInstance | BaseModel | GenericAlias #\ type

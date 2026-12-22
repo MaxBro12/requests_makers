@@ -1,18 +1,18 @@
 import asyncio
 import logging
-from typing import Callable
-from collections.abc import Awaitable
+from typing import Callable, Awaitable
 
 import aiohttp
 
-from core.redis_client import RedisClient
-
-from .base import JsonLike
 from .main_pre_class import HttpMakerAsyncBaseMiddle
 from .session import HttpMakerSessionControl
+from .response import ResponseData, ResponseModels, ResponseModel
 from .exceptions import OutOfTries
-from .response import ResponseData
-from .spec_types import Method, RParams, RHeaders
+from .spec_types import (
+    RHeaders, RParams,
+    JsonLike, JsonValue,
+    NoModelStrategy, RedisClient, Method
+)
 
 
 logger = logging.getLogger(__name__)
@@ -29,6 +29,8 @@ class HttpMakerAsyncLong(HttpMakerAsyncBaseMiddle, HttpMakerSessionControl):
         base_params: RParams | None = None,
         tries_to_reconnect: int = 3,
         timeout_in_sec: int = 10,
+        response_validation_strategy: NoModelStrategy = NoModelStrategy.RAISE,
+        base_response_models: ResponseModels | None = None,
         parse_method: Callable[[aiohttp.ClientResponse], Awaitable[ResponseData]] | None = None,
         redis_prefix: str | None = None,
         session: aiohttp.ClientSession | None = None,
@@ -50,6 +52,8 @@ class HttpMakerAsyncLong(HttpMakerAsyncBaseMiddle, HttpMakerSessionControl):
             base_headers=base_headers,
             base_params=base_params,
             tries_to_reconnect=tries_to_reconnect,
+            response_validation_strategy=response_validation_strategy,
+            base_response_models=base_response_models,
             timeout_in_sec=timeout_in_sec,
             parse_method=parse_method,
             redis_prefix=redis_prefix
@@ -67,8 +71,8 @@ class HttpMakerAsyncLong(HttpMakerAsyncBaseMiddle, HttpMakerSessionControl):
         method: Method,
         data: dict | str | None = None,
         json: JsonLike = None,
-        params: dict | None = None,
-        headers: dict | None = None,
+        params: RParams | None = None,
+        headers: RHeaders | None = None,
         try_wait_if_error: bool = True,
         request_timeout: float | None = None,
     ) -> ResponseData:
@@ -84,21 +88,14 @@ class HttpMakerAsyncLong(HttpMakerAsyncBaseMiddle, HttpMakerSessionControl):
         - try_wait_if_error: Флаг, указывающий на необходимость ожидания перед повторной попыткой.
         return: Объект ResponseData с данными ответа.
         """
-        session = await self._ensure_session()
-        http_method = self._extract_method(method, session)
-
-        headers = self._full_haeders(headers)
-        params = self._full_params(params)
-        json = self._model_to_json(json)
-
         for _ in range(self._tries_to_reconnect):
             try:
-                async with http_method(
+                async with self._extract_method(method, await self._ensure_session())(
                     url=self._full_path(path),
-                    headers=headers,
-                    params=params,
+                    headers=self._full_haeders(headers),
+                    params=self._full_params(params),
+                    json=self._model_to_json(json),
                     data=data,
-                    json=json,
                     timeout=aiohttp.ClientTimeout(total=request_timeout or self._timeout)
                 ) as res:
                     return await self._get_response_data(res)
@@ -130,45 +127,43 @@ class HttpMakerAsyncLong(HttpMakerAsyncBaseMiddle, HttpMakerSessionControl):
         method: Method = 'GET',
         data: dict | str | None = None,
         json: JsonLike = None,
-        params: dict | None = None,
-        headers: dict | None = None,
+        params: RParams | None = None,
+        headers: RHeaders | None = None,
         try_wait_if_error: bool = True,
-        not_use_cache: bool = False,
         redis: RedisClient | None = None,
         key: str | None = None,
         request_timeout: float | None = None,
-    ) -> ResponseData:
+        response_models: ResponseModels | None = None,
+        no_model_strategy: NoModelStrategy | None = None
+    ) -> ResponseData | JsonValue | ResponseModel:
         """
         Выполняет HTTP-запрос с заданными параметрами.
-
-        - url: URL для запроса.
+        - path: URL для запроса.
         - method: HTTP-метод.
         - data: Данные для отправки.
         - json: JSON-данные для отправки.
         - params: Параметры запроса.
         - headers: Заголовки запроса.
         - try_wait_if_error: Подождать и попробовать снова при ошибке или вернуть ошибку.
-        - not_use_cache: Не использовать кэш.
         - redis: Клиент Redis для кэширования.
         - key: Ключ для кэширования.
+        - request_timeout: float | None = None,
+        - response_models: ResponseModels | None = None,
+        - no_model_strategy: NoModelStrategy | None = None
         return: Объект ResponseData с данными ответа.
         """
         logging.debug(f'{self.__class__.__name__} > make -> {self._full_path(path)}')
-
-        if not not_use_cache \
-        and redis is not None \
+        models = self._full_models(response_models)
+        if redis is not None \
         and key is not None \
         and self._redis_prefix is not None:
-            cached_data = await self.redis_cache(redis, key, self._redis_prefix)
-            if cached_data is not None:
-                return ResponseData(
-                    url='cached',
-                    status=200,
-                    headers={},
-                    json=cached_data,
+            cached_data = await self._cache(key, redis)
+            if cached_data:
+                return self._json_to_model(
+                    self._response_from_cache(cached_data),
+                    models, no_model_strategy
                 )
-
-        return await self.__execute(
+        return self._json_to_model(await self.__execute(
             path=path,
             method=method,
             data=data,
@@ -176,5 +171,5 @@ class HttpMakerAsyncLong(HttpMakerAsyncBaseMiddle, HttpMakerSessionControl):
             params=params,
             headers=headers,
             try_wait_if_error=try_wait_if_error,
-            request_timeout=request_timeout
-        )
+            request_timeout=request_timeout,
+        ), models, no_model_strategy)

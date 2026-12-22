@@ -1,7 +1,10 @@
 from .base import HttpMakerAsyncBase
 from .exceptions import MicroServiceUrlUnknown
-from .response import ResponseData
-from .spec_types import Method, JsonLike, JsonValue, RHeaders, RParams, RedisClient
+from .response import ResponseData, ResponseModels
+from .spec_types import (
+    Method, JsonLike, JsonValue,
+    RHeaders, RParams, RedisClient, NoModelStrategy
+)
 
 
 class HttpMakerAsyncMicroBase(HttpMakerAsyncBase):
@@ -12,13 +15,14 @@ class HttpMakerAsyncMicroBase(HttpMakerAsyncBase):
     _redis_client: RedisClient | None
 
     def __init__(
-        self,
-        base_url: str = '',
+        self, base_url: str,
         base_headers: RHeaders | None = None,
         base_params: RParams | None = None,
         timeout_in_sec: int = 10,
         redis_prefix: str | None = None,
         redis_client: RedisClient | None = None,
+        response_validation_strategy: NoModelStrategy = NoModelStrategy.RAISE,
+        base_response_models: ResponseModels | None = None,
     ):
         if not base_url:
             raise MicroServiceUrlUnknown()
@@ -27,7 +31,9 @@ class HttpMakerAsyncMicroBase(HttpMakerAsyncBase):
             base_url=base_url,
             base_headers=base_headers,
             base_params=base_params,
-            timeout_in_sec=timeout_in_sec
+            timeout_in_sec=timeout_in_sec,
+            response_validation_strategy=response_validation_strategy,
+            base_response_models=base_response_models,
         )
 
         self._redis_prefix = redis_prefix
@@ -65,6 +71,8 @@ class HttpMakerAsyncMicroBase(HttpMakerAsyncBase):
         retry_on_429: bool = True,
         retry_on_429_timeout: float = 0.1,
         request_timeout: float | None = None,
+        response_models: ResponseModels | None = None,
+        no_model_strategy: NoModelStrategy | None = None
     ):
         raise NotImplementedError("Наследуемый класс должен реализовать этот метод")
 
@@ -81,6 +89,8 @@ class HttpMakerAsyncMicroBase(HttpMakerAsyncBase):
         retry_on_429: bool = True,
         retry_on_429_timeout: float = 0.1,
         request_timeout: float | None = None,
+        response_models: ResponseModels | None = None,
+        no_model_strategy: NoModelStrategy | None = None
     ) -> ResponseData:
         return await self._make(
             path=path, method="GET", data=data, json=json, params=params,
@@ -102,6 +112,8 @@ class HttpMakerAsyncMicroBase(HttpMakerAsyncBase):
         retry_on_429: bool = True,
         retry_on_429_timeout: float = 0.1,
         request_timeout: float | None = None,
+        response_models: ResponseModels | None = None,
+        no_model_strategy: NoModelStrategy | None = None
     ) -> ResponseData:
         return await self._make(
             path=path, method="POST", data=data, json=json, params=params,
@@ -123,6 +135,8 @@ class HttpMakerAsyncMicroBase(HttpMakerAsyncBase):
         retry_on_429: bool = True,
         retry_on_429_timeout: float = 0.1,
         request_timeout: float | None = None,
+        response_models: ResponseModels | None = None,
+        no_model_strategy: NoModelStrategy | None = None
     ) -> ResponseData:
         return await self._make(
             path=path, method="PUT", data=data, json=json, params=params,
@@ -144,6 +158,8 @@ class HttpMakerAsyncMicroBase(HttpMakerAsyncBase):
         retry_on_429: bool = True,
         retry_on_429_timeout: float = 0.1,
         request_timeout: float | None = None,
+        response_models: ResponseModels | None = None,
+        no_model_strategy: NoModelStrategy | None = None
     ) -> ResponseData:
         return await self._make(
             path=path, method="DELETE", data=data, json=json, params=params,
@@ -165,6 +181,8 @@ class HttpMakerAsyncMicroBase(HttpMakerAsyncBase):
         retry_on_429: bool = True,
         retry_on_429_timeout: float = 0.1,
         request_timeout: float | None = None,
+        response_models: ResponseModels | None = None,
+        no_model_strategy: NoModelStrategy | None = None
     ) -> ResponseData:
         return await self._make(
             path=path, method="PATCH", data=data, json=json, params=params,
@@ -186,6 +204,8 @@ class HttpMakerAsyncMicroBase(HttpMakerAsyncBase):
         retry_on_429: bool = True,
         retry_on_429_timeout: float = 0.1,
         request_timeout: float | None = None,
+        response_models: ResponseModels | None = None,
+        no_model_strategy: NoModelStrategy | None = None
     ) -> ResponseData:
         return await self._make(
             path=path, method="HEAD", data=data, json=json, params=params,
@@ -207,6 +227,8 @@ class HttpMakerAsyncMicroBase(HttpMakerAsyncBase):
         retry_on_429: bool = True,
         retry_on_429_timeout: float = 0.1,
         request_timeout: float | None = None,
+        response_models: ResponseModels | None = None,
+        no_model_strategy: NoModelStrategy | None = None
     ) -> ResponseData:
         return await self._make(
             path=path, method="OPTIONS", data=data, json=json, params=params,

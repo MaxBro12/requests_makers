@@ -4,7 +4,7 @@
 
 По прозьбам вынес из [core](https://github.com/MaxBro12/core.git) в отдельный репозиторий.
 
-Библиотека для удобной работы с API запросами. Из коробки вы получаете кэширование redis, сериализацию запроса и ответа в python объекты (Dataclass и pydantic), лимитирование и контроль сессий. Доступны разные классы как для полной универсальности, так и для строго микросервисного взаимодействия.
+Библиотека для удобной работы с API запросами. Из коробки вы получаете кэширование redis, сериализацию ответа и ответа в python объекты (Dataclass и pydantic), лимитирование и контроль сессий. Доступны разные классы как для полной универсальности, так и для микросервисного взаимодействия.
 
 # ! ИСПОЛЬЗОВАНИЕ С CORE !
 
@@ -16,126 +16,91 @@
 
 - `headers` теперь использует встроенный `CIMultiDictProxy`
 - `date` -> `time` мы часто в коде используем сравнение с timestamp так зачем нагружать цп и память? Теперь мы храним float запроса а не дату. Никаких внешних изменений делать не нужно тк `date` теперь свойство `ResponseData`
-- Добавленна поддержка json lists теперь можно обращаться в `__getitem__` не только как к словарю но и списку. 
+- Добавленна поддержка json lists теперь можно обращаться в `__getitem__` не только как к словарю но и списку.
 
 ### Валидация json <-> Model
 
-- Все классы научились упаковывать модели `pydantic` и `dataclasses` в json и обратно. Поддержка обычных классов python будет добавлена позднее.
+- Все классы научились упаковывать модели `pydantic` и `dataclasses` в json и обратно. Поддержка обычных классов python будет добавлена позднее. Подробнее далее
 
+# Возможности
 
-## Базовый пример
+## Упаковка запросов
 
-HttpMaker и HttpMakerAsync работают при реализации своих классов на их основе. Да можно использовать их и как обычное `client = HttpMaker()` однако так делать не рекомендуется!
-
-Создадим класс для работы с API
-
-```python
-from requests_makers import HttpMaker
-
-class MyTestClient(HttpMaker):
-    def __init__(self):
-        super().__init__(
-            base_url='http://your_test.url'
-        )
-```
-
-Отлично! Уже на этот момент создается сессия и класс готов работать с запросами.
-
-Представим что нам нужно получить список товаров на сайте. Для создания запросов используется метод `_make` он принимает:
-
-- url - как полный, так и относительный (если вы при инициализации указали base_url)
-- method - метод запроса ('GET', 'POST', 'PUT', 'DELETE', 'HEAD', 'PATCH', 'OPTIONS'). IDE подскажет вам какие принимаются аргументы.
-- дополнительные параметры такие как json, data, params и headers (если потребуются).
-- try_only_cache - опциональный параметр отвечающий за использование кэша если он есть (об использовании кэша будет чуть ниже).
-
-Давайте создадим такой метод:
+Вам не нужно устанавливать сессии, дублировать заголовки, отслеживать лимиты, валидировать ответы. Создамим класс-сервис для работы с микросервисом
 
 ```python
-...
+from requests_makers import HttpMakerMicroAsyncLong
 
-class MyTestClient(HttpMaker):
+class TestService(HttpMakerMicroAsyncLong):
     def __init__(self):
         super().__init__(
-            base_url='http://your_test.url'
+            base_url='http://localhost:8000', # базовый путь до эндпойнтов
+            base_headers={ # Базовые заголовки будут в каждом запросе, например 'Accept': 'application/json'
+                'Access-Code': 'test_code',
+            },
+            redis_prefix=settings.SERVICE_REDIS_PREFIX, # если подключен редис можно указать префикс приложения
+        )
+        
+    async def users(self) -> ResponseData:
+        return await self.get( # get запрос
+            '/users', # первый аргумент это относительный путь от base_url
+            params={'skip': 10} # параметры запроса
         )
 
-    def get_users(self) -> list:
-        users = self._make('users', 'GET', data={'auth': 'test'})
-        return users.json
+test_service = TestService() # создадим инстанс
 ```
 
-Помните что `_make` возвращает объект класс ResponseData он включает в себя:
+Отправится запрос на `http://localhost:8000/users?skip=10` с заголовками `{'Access-Code': 'test_code'}`.
+Теперь в любой точке приложения вызываем `res = await test_service.users()`
+В ответ на users вернется ResponseData если не установлена валидация ответа.
 
-- url - по которому делался запрос
-- status - статус запроса
-- json - словарь содержащий ответ. Если API возвращает НЕ json-объект в поле будет добавлен ключ 'data'.
-- headers - заголовки запроса
-- time - время datetime когда был сделан запрос
+## Валидация ответа
+
+Любой ответ, при указании `response_models`, можно валидировать в переданный формат. Если указанный код ответа не найден в моделях произойдет то что вы указали в `no_model_strategy`.
+
+```python
+res = await self.get('/test', response_models={
+    200: TestModel,
+    401: dict[str, str]
+}, no_model_strategy=NoModelStrategy.NONE)
+```
+
+В данном примере, если статус ответ от ручки будет 200, res будем моделью TestModel (если это dataclass или pydantic). Если ответ 401, то res это словарь. А если код 500 то res = None. Так же базовые модели модели и стратегию можно указать при инициализации класса.
+
+```python
+class TestService(HttpMakerMicroAsyncLong):
+    def __init__(self):
+        super().__init__(
+            base_url='http://localhost:8000',
+            response_validation_strategy=NoModelStrategy.RESPONSE, # Вернуть ResponseData, по умолчанию стоит RAISE - вызвать исключение
+            base_response_models={
+                404: dict[str, str],
+                500: dict[str, str],
+            }
+        )
+```
 
 ## Кэширование
 
-Для создания кэша при инициализации создаем класс для работы с кэшем
+Используя [RedisClient](https://github.com/MaxBro12/RedisClient), передаем клиент в функцию запроса (или любой класс реализующий `get_json`):
 
 ```python
-from requests_makers import HttpMaker, BaseCasheMaker
-
-class MyTestClient(HttpMaker):
-    def __init__(self):
-        super().__init__(
-            base_url='http://your_test.url',
-            make_cache = True,
-            cache_class = BaseCasheMaker(cache_dir = 'cache')
-        )
+async def users(self, redis: RedisClient) -> ResponseData:
+    return await self.get( # get запрос
+        '/users', # первый аргумент это относительный путь от base_url
+        params={'skip': 10}, # параметры запроса
+        redis=redis,
+        key='users' # Не обязательный аргумент 
+    )
 ```
 
-BaseCasheMaker - это тестовый класс созданный лишь для понимая процесса. Дело тут в том что он просто реализует абстрактные методы CacheMaker и делает это очень "условно".
+Key это не обязательный аргумент, используейте если у вас сложная структура сохранения кэша, базово используется префикс приложения + path.
+Метод попробует взять кэш и проволидировать его. Если вы кэшируете по свойму переопределите метод `_response_from_cache`.
+
+## Лимиты
+
+Защищаем сервисы от частыйх запросов запросов
 
 ```python
-class BaseCasheMaker(CacheMaker):
-    def __init__(self, cache_dir: str = ''):
-        super().__init__(
-            cache_dir=cache_dir
-        )
-
-    def condition(self, response_data: ResponseData) -> bool:
-        return True if (datetime.now() - response_data.time) <= timedelta(minutes=15) else False
-
-    def get(self, url: str) -> ResponseData | None:
-        return self._get(url)
-
-    def put(self, response: ResponseData):
-        self._put(response)
-
+from requests_makers.limiter import CallsPerSecondLimiter, WindowRateLimiter
 ```
-
-Если же вам нужно другое условие или необходимо больше свободы в момент создания и использования кэша. То вам нужно самим определить методы `condition` (условие когда использовать кэш), `get` (забрать из кэша) и `put` (сохранить кэш).
-
-- condition - принимает ResponseData и должен вернуть True тогда HttpMaker должен использовать кэш или False - HttpMaker игнорирует сохраненный кэш (если он есть) и делает запрос.
-- get - забрать кэш по url. Помните что это строка url запроса (для примера `your_test.url/users`) а не относительный путь к файлу с кэшем
-- put - сохранить кэш
-
-```python
-class CacheMaker:
-    @abstractmethod
-    def condition(self, response_data: ResponseData) -> bool:
-        pass
-    
-    @abstractmethod
-    def get(self, url: str) -> ResponseData | None:
-        pass
-
-    @abstractmethod
-    def put(self, response: ResponseData):
-        pass
-```
-
-## Примечания по работе в асинхронном режиме
-
-Моя библиотека отлично работает в асинхронном режиме взяв aiohttp за основу. Однако при инициализации объекта создается и сессия для работы с ним. Поэтому необходимо создавать его внутри асинхронного кода
-
-```python
-async def create_client():
-    client = HttpMakerAsync()
-```
-
-Или внутри уже запущенной сессии uvicorn, django async и других.

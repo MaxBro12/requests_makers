@@ -3,13 +3,13 @@ import logging
 
 import aiohttp
 
-from core.redis_client import RedisClient
-
 from .micro_base import HttpMakerAsyncMicroBase
 from .session import HttpMakerSessionControl
-from .response import ResponseData
-from .spec_types import Method, JsonLike, RHeaders, RParams
-
+from .response import ResponseData,ResponseModels, ResponseModel
+from .spec_types import (
+    Method, JsonLike, JsonValue, RedisClient,
+    RHeaders, RParams, RedisClient, NoModelStrategy
+)
 
 
 logger = logging.getLogger(__name__)
@@ -35,13 +35,14 @@ class HttpMakerMicroAsyncLong(HttpMakerAsyncMicroBase, HttpMakerSessionControl):
     """
 
     def __init__(
-        self,
-        base_url: str,
+        self, base_url: str,
         base_headers: RHeaders | None = None,
         base_params: RParams | None = None,
         timeout_in_sec: int = 10,
         redis_prefix: str | None = None,
         redis_client: RedisClient | None = None,
+        response_validation_strategy: NoModelStrategy = NoModelStrategy.RAISE,
+        base_response_models: ResponseModels | None = None,
         session: aiohttp.ClientSession | None = None,
         connector: aiohttp.BaseConnector | None = None,
         auto_create_session: bool = True,
@@ -65,7 +66,9 @@ class HttpMakerMicroAsyncLong(HttpMakerAsyncMicroBase, HttpMakerSessionControl):
             base_params=base_params,
             timeout_in_sec=timeout_in_sec,
             redis_prefix=redis_prefix,
-            redis_client=redis_client
+            redis_client=redis_client,
+            response_validation_strategy=response_validation_strategy,
+            base_response_models=base_response_models,
         )
         HttpMakerSessionControl.__init__(
             self,
@@ -81,24 +84,17 @@ class HttpMakerMicroAsyncLong(HttpMakerAsyncMicroBase, HttpMakerSessionControl):
         method: Method,
         data: dict | str | None = None,
         json: JsonLike = None,
-        params: dict | None = None,
-        headers: dict | None = None,
+        params: RParams | None = None,
+        headers: RHeaders | None = None,
         request_timeout: float | None = None,
     ) -> ResponseData:
-        session = await self._ensure_session()
-        http_method = self._extract_method(method, session)
-
-        headers = self._full_haeders(headers)
-        params = self._full_params(params)
-        json = self._model_to_json(json)
-
         try:
-            async with http_method(
+            async with self._extract_method(method, await self._ensure_session())(
                 url=self._full_path(path),
-                headers=headers,
-                params=params,
+                headers=self._full_haeders(headers),
+                params=self._full_params(params),
+                json=self._model_to_json(json),
                 data=data,
-                json=json,
                 timeout=aiohttp.ClientTimeout(total=request_timeout or self._timeout)
             ) as res:
                 return await self._get_simple_response(res)
@@ -124,7 +120,9 @@ class HttpMakerMicroAsyncLong(HttpMakerAsyncMicroBase, HttpMakerSessionControl):
         retry_on_429: bool = True,
         retry_on_429_timeout: float = 0.1,
         request_timeout: float | None = None,
-    ) -> ResponseData:
+        response_models: ResponseModels | None = None,
+        no_model_strategy: NoModelStrategy | None = None
+    ) -> ResponseData | JsonValue | ResponseModel:
         """
         Выполняет HTTP-запрос с заданными параметрами.
         - path: относительный путь до эндпойнта.
@@ -139,6 +137,8 @@ class HttpMakerMicroAsyncLong(HttpMakerAsyncMicroBase, HttpMakerSessionControl):
         - retry_on_429: повторять ли запрос если ответ 429
         - retry_on_429_timeout: время сна при запросе
         - request_timeout: таймаут запроса в секундах
+        - response_models: ResponseModels | None = None,
+        - no_model_strategy: NoModelStrategy | None = None
         return: Объект ResponseData с данными ответа.
 
         Если ответ 429 и retry_on_429 попробует сделать еще 1 запрос через retry_on_429_timeout (сек)\
@@ -146,18 +146,16 @@ class HttpMakerMicroAsyncLong(HttpMakerAsyncMicroBase, HttpMakerSessionControl):
         """
         logging.debug(f"{self.__class__.__name__} > {method} -> {path}")
 
+        models = self._full_models(response_models)
         if key is None:
             key = path
-
         # Попытка получить кэш
         if use_cache:
             cached_data = await self._cache(key=key, redis=redis)
-            if cached_data is not None:
-                return ResponseData(
-                    url=self._full_path(path),
-                    status=200,
-                    headers={},
-                    json=cached_data,
+            if cached_data:
+                return self._json_to_model(
+                    self._response_from_cache(cached_data),
+                    models, no_model_strategy
                 )
 
         res = await self.__execute(
@@ -186,5 +184,7 @@ class HttpMakerMicroAsyncLong(HttpMakerAsyncMicroBase, HttpMakerSessionControl):
                 retry_on_429=False,
                 retry_on_429_timeout=retry_on_429_timeout,
                 request_timeout=request_timeout,
+                response_models=response_models,
+                no_model_strategy=no_model_strategy
             )
-        return res
+        return self._json_to_model(res, models, no_model_strategy)
