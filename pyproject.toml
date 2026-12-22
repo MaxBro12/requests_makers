@@ -1,6 +1,4 @@
 [build-system]
-#requires = ["hatchling"]
-#build-backend = "hatchling.build"
 requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
@@ -20,11 +18,7 @@ tests = [
     "pytest-asyncio",
     "httpx",
 ]
-#license = ["GPL-3.0-or-later"]
-#license-files = ["LICENSE"]
-
-#[tool.hatch.build.targets.wheel]
-#packages = ["src/requests_makers"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+include = ["requests_makers*"]

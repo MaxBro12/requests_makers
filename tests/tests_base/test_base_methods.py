@@ -1,8 +1,8 @@
 import pytest
 import asyncio
 from time import time
-from src.base import HttpMakerAsyncBase
-from src.exceptions import RequestMethodNotFound
+from src.requests_makers.base import HttpMakerAsyncBase
+from src.requests_makers.exceptions import RequestMethodNotFound
 
 
 b = HttpMakerAsyncBase('')

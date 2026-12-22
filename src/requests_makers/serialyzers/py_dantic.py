@@ -1,6 +1,6 @@
 from typing import Any
 
-from src.spec_types import JsonValue
+from requests_makers.spec_types import JsonValue
 from .abctract import ABCSerialyzer
 
 

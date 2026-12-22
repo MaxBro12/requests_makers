@@ -1,4 +1,4 @@
-from src.response import ResponseData
+from src.requests_makers.response import ResponseData
 
 
 simple_status_200 = ResponseData(

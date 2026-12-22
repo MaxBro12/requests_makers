@@ -3,9 +3,9 @@ from dataclasses import is_dataclass, asdict
 
 from pydantic import BaseModel
 
-from src.spec_types import JsonValue, JsonLike
-from src.response import ResponseModel
-from src.exceptions import UnsupportedObject
+from src.requests_makers.spec_types import JsonValue, JsonLike
+from src.requests_makers.response import ResponseModel
+from src.requests_makers.exceptions import UnsupportedObject
 
 from .data_class import DataclassSerialyzer
 from .py_dantic import PydanticSerialyzer

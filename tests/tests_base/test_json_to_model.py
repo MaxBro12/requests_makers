@@ -1,7 +1,7 @@
 from typing import Any
 import pytest
-from src.base import HttpMakerAsyncBase
-from src.response import ResponseData
+from src.requests_makers.base import HttpMakerAsyncBase
+from src.requests_makers.response import ResponseData
 
 
 from tests.blob import *

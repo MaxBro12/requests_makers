@@ -1,5 +1,5 @@
 import pytest
-from src.exceptions import ResponseStatusError
+from src.requests_makers.exceptions import ResponseStatusError
 
 from tests.blob import simple_status_200, simple_status_404, simple_status_405, simple_json_list
 

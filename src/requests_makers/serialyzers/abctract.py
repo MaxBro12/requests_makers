@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from typing import Any
-from src.spec_types import JsonValue
-from src.exceptions import RequestsMakersException
+from requests_makers.spec_types import JsonValue
+from requests_makers.exceptions import RequestsMakersException
 
 
 class SerialyzerException(RequestsMakersException): ...

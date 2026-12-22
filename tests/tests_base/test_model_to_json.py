@@ -2,8 +2,8 @@ import pytest
 from pydantic import BaseModel
 from dataclasses import dataclass
 
-from src.base import HttpMakerAsyncBase
-from src.exceptions import UnsupportedObject
+from src.requests_makers.base import HttpMakerAsyncBase
+from src.requests_makers.exceptions import UnsupportedObject
 
 from tests.blob import *
 
