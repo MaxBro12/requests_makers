@@ -104,3 +104,14 @@ Key это не обязательный аргумент, используей�
 ```python
 from requests_makers.limiter import CallsPerSecondLimiter, WindowRateLimiter
 ```
+
+# Установка
+
+```sh
+uv add git+https://github.com/MaxBro12/redis_client.git
+pip install git+https://github.com/MaxBro12/redis_client.git
+```
+
+```python
+from redis_client import RedisClient
+```
